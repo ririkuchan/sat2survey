@@ -12,10 +12,12 @@ import {
 
 import { rankInspectionSites } from "@/lib/prioritization";
 
+import type { FlightSettings } from "@/lib/route";
+
 import {
-  planFlightRoute,
-  type FlightSettings,
-} from "@/lib/route";
+  compareRouteStrategies,
+  type RouteStrategy,
+} from "@/lib/route-strategies";
 
 import ScenarioMap from "@/components/ScenarioMap";
 import FlightPlanner from "@/components/FlightPlanner";
@@ -51,6 +53,10 @@ export default function Home() {
       maxFlightMinutes: 30,
       inspectionMinutes: 2,
     });
+
+  // E1: Active route-planning strategy
+  const [routeStrategy, setRouteStrategy] =
+    useState<RouteStrategy>("priority");
 
   // Load and validate flood GeoJSON
   async function loadFlood(
@@ -144,10 +150,16 @@ export default function Home() {
     setSites(mission.sites);
     setSiteFile("Restored from SQLite");
     setFlightSettings(mission.flightSettings);
+
+    // The current mission schema does not store
+    // the route strategy, so use the default.
+    setRouteStrategy("priority");
+
     setError("");
   }
 
-  // R2: Calculate priorities using flood exposure and importance
+  // R2: Calculate priorities using flood exposure
+  // and site importance.
   const rankedSites = floodData
     ? rankInspectionSites(floodData, sites)
     : [];
@@ -165,11 +177,19 @@ export default function Home() {
     Number.isFinite(flightSettings.inspectionMinutes) &&
     flightSettings.inspectionMinutes >= 0;
 
-  // R3: Generate a flight plan with a return-to-base constraint
-  const routePlan =
+  // E1: Calculate both strategies using identical inputs.
+  const comparison =
     rankedSites.length > 0 && validFlightSettings
-      ? planFlightRoute(rankedSites, flightSettings)
+      ? compareRouteStrategies(
+          rankedSites,
+          flightSettings
+        )
       : null;
+
+  // R3/E1: The map, planner, and CSV export
+  // all use the currently selected route.
+  const routePlan =
+    comparison?.[routeStrategy] ?? null;
 
   return (
     <main className="min-h-screen bg-slate-950 text-slate-100">
@@ -229,7 +249,7 @@ export default function Home() {
                 accept=".geojson,.json"
                 onChange={loadFlood}
                 aria-label="Upload flood GeoJSON"
-                className="mt-5 block w-full text-sm text-slate-300 file:mr-3 file:rounded-md file:border-0 file:bg-sky-700 file:px-3 file:py-2 file:text-white"
+                className="mt-5 block w-full text-sm text-slate-300 file:mr-3 file:rounded-md file:border-0 file:bg-sky-700 file:px-3 file:py-2 text-white"
               />
 
               <p className="mt-4 text-sm text-slate-400">
@@ -255,7 +275,7 @@ export default function Home() {
                 accept=".csv"
                 onChange={loadSites}
                 aria-label="Upload inspection sites CSV"
-                className="mt-5 block w-full text-sm text-slate-300 file:mr-3 file:py-2 file:px-3 file:rounded-md file:border-0 file:bg-sky-700 file:text-white"
+                className="mt-5 block w-full text-sm text-slate-300 file:mr-3 file:rounded-md file:border-0 file:bg-sky-700 file:px-3 py-2 file:text-white"
               />
 
               <p className="mt-4 text-sm text-slate-400">
@@ -300,6 +320,147 @@ export default function Home() {
                 </p>
               </div>
             </div>
+
+            {/* E1: Route Strategy Comparison */}
+            <section className="rounded-xl border border-slate-800 bg-slate-900 p-6">
+              <div className="flex items-center justify-between gap-4">
+                <h3 className="text-lg font-semibold">
+                  Route Strategy Comparison
+                </h3>
+
+                <span className="text-xs text-sky-400">
+                  E1 / Enhancement
+                </span>
+              </div>
+
+              <p className="mt-2 text-sm text-slate-400">
+                Compare priority-first inspection with
+                distance-first routing under the same
+                flight-time and return-to-base constraints.
+              </p>
+
+              <label className="mt-5 block text-sm text-slate-300">
+                Active Route Strategy
+
+                <select
+                  value={routeStrategy}
+                  onChange={(event) =>
+                    setRouteStrategy(
+                      event.target.value as RouteStrategy
+                    )
+                  }
+                  className="mt-2 w-full rounded-md border border-slate-700 bg-slate-800 px-3 py-2 text-white"
+                >
+                  <option value="priority">
+                    Priority-Based — Importance First
+                  </option>
+
+                  <option value="nearest">
+                    Nearest Neighbor — Distance First
+                  </option>
+                </select>
+              </label>
+
+              {comparison ? (
+                <div className="mt-5 overflow-x-auto">
+                  <table className="w-full text-left text-sm">
+                    <thead className="border-b border-slate-700 text-slate-400">
+                      <tr>
+                        <th className="px-2 py-3">
+                          Strategy
+                        </th>
+
+                        <th className="px-2 py-3">
+                          Sites
+                        </th>
+
+                        <th className="px-2 py-3">
+                          Priority Total
+                        </th>
+
+                        <th className="px-2 py-3">
+                          Distance
+                        </th>
+
+                        <th className="px-2 py-3">
+                          Time
+                        </th>
+                      </tr>
+                    </thead>
+
+                    <tbody>
+                      {(["priority", "nearest"] as const).map(
+                        (key) => {
+                          const candidate = comparison[key];
+
+                          const priorityTotal =
+                            candidate.selectedSites.reduce(
+                              (total, site) =>
+                                total + site.priorityScore,
+                              0
+                            );
+
+                          return (
+                            <tr
+                              key={key}
+                              className={
+                                key === routeStrategy
+                                  ? "border-b border-slate-800 bg-sky-950/40"
+                                  : "border-b border-slate-800"
+                              }
+                            >
+                              <th
+                                scope="row"
+                                className="px-2 py-3 font-medium"
+                              >
+                                {key === "priority"
+                                  ? "Priority"
+                                  : "Nearest"}
+
+                                {key === routeStrategy && (
+                                  <span className="ml-1 text-xs text-sky-300">
+                                    (Active)
+                                  </span>
+                                )}
+                              </th>
+
+                              <td className="px-2 py-3">
+                                {candidate.selectedSites.length}
+                              </td>
+
+                              <td className="px-2 py-3">
+                                {priorityTotal}
+                              </td>
+
+                              <td className="px-2 py-3">
+                                {candidate.totalDistanceKm.toFixed(2)} km
+                              </td>
+
+                              <td className="px-2 py-3">
+                                {candidate.totalMinutes.toFixed(1)} min
+                              </td>
+                            </tr>
+                          );
+                        }
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <p className="mt-4 text-sm text-slate-400">
+                  Upload both datasets and enter valid
+                  flight settings to compare routes.
+                </p>
+              )}
+
+              <p className="mt-4 text-xs leading-5 text-slate-500">
+                Priority-Based visits higher-ranked sites first.
+                Nearest Neighbor chooses the closest feasible
+                site at each step. Neither method guarantees
+                a globally optimal route. Distances are
+                straight-line estimates.
+              </p>
+            </section>
 
             {/* R1: Interactive Leaflet Map */}
             <div className="rounded-xl border border-slate-800 bg-slate-900 p-6">
