@@ -1,89 +1,219 @@
-# sat2survey
-A satellite-informed disaster assessment planner for prioritizing inspection sites and planning UAS survey routes.
+# Sat2Survey
 
-## Favorite Quote
+**Satellite-informed disaster assessment planning — from flood maps to inspection routes.**
 
-> "We should take care not to make the intellect our god;
-> it has, of course, powerful muscles, but no personality."
->
-> — Albert Einstein, *The Goal of Human Existence* (1943)
+![Status](https://img.shields.io/badge/status-research%20prototype-2563eb)
+![Next.js](https://img.shields.io/badge/Next.js-16-111827)
+![TypeScript](https://img.shields.io/badge/TypeScript-5-3178c6)
+![Unit tests](https://img.shields.io/badge/unit%20tests-26%20passing-15803d)
 
-**Satellite-Informed UAS Disaster Assessment Planner**
+Sat2Survey is a web-based UAS (drone) survey-planning prototype built for the **BYU–Idaho CSE 499 Senior Project**. It combines historical flood polygons with inspection-site data to help answer a practical question:
 
-Sat2Survey is a web application we're building for our CSE499 Senior Project at BYU–Idaho.
+> **When a disaster affects more sites than a drone can inspect in one flight, which sites should be visited first?**
 
-The idea is simple: satellite data can help us see where a disaster has happened, but how do we decide which areas a drone should inspect first when flight time is limited?
+The application ranks sites, plans time-constrained inspection routes, compares two routing strategies, and lets users save and export mission plans.
 
-That's the problem we want to work on.
+**Project status:** Core functionality (R1–R4) and two enhancements (E1–E2) are implemented and locally tested. This is a research prototype, **not** an operational flight-control system.
 
-## What We're Building
+---
 
-Sat2Survey will use historical disaster data to help users identify important inspection sites and plan drone survey routes.
+## What it does
 
-We'll start with flood data from the Copernicus Emergency Management Service (CEMS).
+| Feature | Description |
+| :--- | :--- |
+| **R1 · Data import & map** | Validate flood GeoJSON (`Polygon` / `MultiPolygon`) and inspection-site CSV files; display flood areas and sites on an interactive Leaflet map. |
+| **R2 · Site prioritization** | Rank sites using importance (1–5) plus a 5-point bonus for locations inside a flood polygon. Recalculate priorities when importance changes. |
+| **R3 · Route planning** | Estimate straight-line distances, travel and inspection times, selected/skipped sites, and the return trip under a flight-time limit. |
+| **R4 · Mission persistence** | Save, list, load, and delete mission snapshots in local SQLite using Prisma. |
+| **E1 · Strategy comparison** | Compare **Priority-Based** and **Nearest Neighbor** routes using the same flight settings, with metrics and an interactive route map. |
+| **E2 · Waypoint CSV export** | Download the active route with BASE departure, selected inspection stops in visit order, and BASE return. |
 
-Rather than just displaying satellite data on a map, we want to develop our own algorithms to prioritize inspection sites and plan routes based on their importance, distance, and available flight time.
+### Planning workflow
 
-The goal is to explore how satellite observations and UAS technology can work together to support disaster assessment.
+```mermaid
+flowchart LR
+    A[Historical flood GeoJSON] --> C[Validate & map]
+    B[Inspection-site CSV] --> C
+    C --> D[Score & rank sites]
+    D --> E[Compare routing strategies]
+    E --> F[Inspect route on map]
+    F --> G[Export waypoint CSV]
+    F --> H[Save mission to SQLite]
+```
 
-## Planned Features
+### Two routing strategies
 
-### Core Features
+| | Priority-Based | Nearest Neighbor |
+| :--- | :--- | :--- |
+| **Next stop** | Highest-ranked feasible site | Closest feasible unvisited site |
+| **Primary emphasis** | Important inspection locations | Shorter local travel legs |
+| **Constraints** | Mission time + return to BASE | Mission time + return to BASE |
+| **Comparison metrics** | Selected sites, priority total, distance, time | Selected sites, priority total, distance, time |
 
-- **Disaster Data Import:** Load historical flood data (GeoJSON) and inspection locations (CSV).
-- **Site Prioritization:** Rank inspection locations based on their relationship to mapped flood areas and user-defined importance.
-- **Route Planning:** Generate a proposed survey route based on site priorities, travel distance, inspection time, and flight-time limits, including the return trip.
-- **Interactive Map:** Display disaster areas, inspection sites, and proposed routes.
-- **Mission Management:** Save, view, edit, and delete mission plans.
+Both methods use greedy heuristics. **Neither guarantees a globally optimal route**, and the one with the shortest overall distance need not visit the most sites. Switching strategies updates the map, flight-plan display, and CSV export together.
 
-### Possible Future Features
+---
 
-- Compare different route-planning methods.
-- Export mission plans to QGroundControl for possible PX4/Gazebo simulation testing.
-- Support wildfire hotspot data from NASA FIRMS.
-- Analyze simulated flight results.
+## Run locally
 
-## Planned Tech Stack
+**Requirements:** Node.js and npm. Development has been tested with Node.js 24.
 
-| Technology | Purpose |
-|---|---|
-| Next.js / React | Web application |
-| TypeScript | Application logic |
-| Leaflet | Interactive maps |
-| Turf.js | Geospatial calculations |
-| SQLite / Prisma | Database and data storage |
-| Vitest | Testing |
-| GitHub | Version control and team collaboration |
+From the repository root:
 
-The technology choices may change as the project develops.
+```bash
+cd web
+npm ci
+```
 
-## Project Scope
+Create a file named **`web/.env`** (inside the `web` folder) with:
 
-This project is being developed as part of a four-week team development schedule in CSE499.
+```dotenv
+DATABASE_URL="file:./dev.db"
+```
 
-To keep the project manageable, we'll start with one historical flood scenario and prepared datasets. The core features won't depend on paid services or live satellite APIs.
+Generate the Prisma client and apply the included SQLite migration:
 
-This is a research and simulation planning tool, not a system for controlling real drones or making operational emergency decisions.
+```bash
+npx prisma generate --config prisma7.config.ts
+npx prisma migrate deploy --config prisma7.config.ts
+```
 
-## Project Status
+Start the development server:
 
-**Planning / Initial Development**
+```bash
+npm run dev
+```
 
-We're currently setting up the repository, defining the core requirements, and preparing for development.
+Open **http://localhost:3000**. Run these commands from the `web/` directory; the application expects the SQLite database at `web/dev.db`.
 
-Setup instructions and project documentation will be added as the application takes shape.
+> **Local-only files:** `.env`, `dev.db`, and the generated Prisma client are excluded from Git. Each new clone must set them up locally.
 
-## Data Sources
+## Input data
 
-- [Copernicus Emergency Management Service](https://rapidmapping.emergency.copernicus.eu/)
-- [NASA FIRMS](https://firms.modaps.eosdis.nasa.gov/)
+### Flood GeoJSON
 
-Dataset-specific attribution and licensing information will be added when data is included in the project.
+Upload a nonempty GeoJSON `FeatureCollection` containing `Polygon` or `MultiPolygon` geometries. Coordinates follow GeoJSON order: **longitude, latitude**. Polygon rings must be closed.
 
-## Team
+<details>
+<summary>Example flood polygon (synthetic data)</summary>
 
-BYU–Idaho — CSE499 Senior Project
+```json
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {},
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [139.70, 35.66],
+          [139.72, 35.66],
+          [139.72, 35.68],
+          [139.70, 35.68],
+          [139.70, 35.66]
+        ]]
+      }
+    }
+  ]
+}
+```
 
-**Project proposed by:** Ririku Shirakawa
+</details>
 
-Team members will be added once the team is confirmed.
+### Inspection-site CSV
+
+Required columns: `id,name,latitude,longitude,importance`. IDs must be unique; importance must be an integer from **1 to 5**.
+
+```csv
+id,name,latitude,longitude,importance
+CLINIC-A,Clinic A,35.665,139.700,5
+SCHOOL-B,School B,35.681,139.719,3
+DEPOT-C,Depot C,35.658,139.688,4
+```
+
+These examples are **synthetic** and are not bundled as sample files in the repository.
+
+## Using Sat2Survey
+
+1. Upload flood GeoJSON and inspection-site CSV files.
+2. Review the map and priority ranking; adjust site importance if needed.
+3. Enter BASE coordinates, flight speed, maximum mission time, and inspection time per site.
+4. Compare **Priority-Based** and **Nearest Neighbor** results, then choose an active strategy.
+5. Inspect the proposed route, selected/skipped sites, and estimated mission time.
+6. Download the route as a waypoint CSV, or save the mission to local SQLite and load it later.
+
+**Persistence detail:** Saved missions include flood data, inspection sites, and flight settings. The currently selected routing strategy is **not** saved; loading a mission resets it to Priority-Based.
+
+### Waypoint export format
+
+```csv
+sequence,name,latitude,longitude,action
+0,BASE,35.67,139.71,TAKEOFF
+1,Clinic A,35.665,139.7,INSPECT
+2,BASE,35.67,139.71,RETURN
+```
+
+Only selected stops appear in the export. This is a Sat2Survey-specific waypoint list, **not** a QGroundControl `.plan` file or a PX4 mission upload format.
+
+---
+
+## Tests and checks
+
+From the `web/` directory:
+
+```bash
+node --test
+npx tsc --noEmit
+npm run lint
+npm run build
+```
+
+At the W06 E1 checkpoint, **26 unit tests passed**, alongside successful TypeScript, ESLint, and production-build checks.
+
+The API integration suite runs separately because it sends HTTP requests to a local server and temporarily writes to SQLite:
+
+```bash
+# Terminal 1 (from web/)
+npm run dev
+```
+
+```bash
+# Terminal 2 (from web/)
+node --test src/lib/mission-api.integration.ts
+```
+
+The **11 integration tests** cover mission save/list/load/delete, invalid requests, missing IDs, and cleanup. Use only your own local development server for these tests.
+
+## Tech stack
+
+| Layer | Technology |
+| :--- | :--- |
+| Application | Next.js 16, React 19, TypeScript, Tailwind CSS |
+| Mapping | Leaflet, OpenStreetMap tiles |
+| Geospatial checks | Turf.js |
+| Persistence | SQLite, Prisma 7, better-sqlite3 adapter |
+| Validation & testing | Node.js test runner, TypeScript, ESLint |
+
+## Scope and limitations
+
+- **Planning only:** No drone control, autonomous flight, or operational emergency-decision support.
+- **Simplified route estimates:** Straight-line distance, constant speed, and fixed inspection time; no terrain, obstacles, weather, wind, airspace, or battery reserves.
+- **Heuristics rather than optimization:** Priority-Based and Nearest Neighbor do not guarantee optimal routes.
+- **Local storage:** Single-user SQLite storage; no user accounts, shared database, or cloud sync.
+- **Data supplied by users:** No live satellite feed or automatic disaster-data retrieval.
+- **CSV is not a flight mission:** The output cannot be uploaded directly to QGroundControl or PX4 as a ready-to-fly mission.
+
+## Data sources and attribution
+
+Sat2Survey was designed with historical emergency mapping data, including the [Copernicus Emergency Management Service](https://rapidmapping.emergency.copernicus.eu/), in mind. Demonstrations should identify the actual data source and license for any third-party dataset used.
+
+[NASA FIRMS](https://firms.modaps.eosdis.nasa.gov/) is a possible future data source and is **not integrated** in the current application.
+
+Map tiles: © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
+
+---
+
+**BYU–Idaho · CSE 499 Senior Project**  
+**Developer:** Ririku Shirakawa (solo project)  
+**Repository:** [ririkuchan/sat2survey](https://github.com/ririkuchan/sat2survey)
