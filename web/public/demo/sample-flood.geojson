@@ -1,0 +1,19 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {"name": "Synthetic demonstration flood zone", "source": "Synthetic teaching example, not CEMS"},
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [139.675, 35.645],
+          [139.730, 35.645],
+          [139.730, 35.685],
+          [139.675, 35.685],
+          [139.675, 35.645]
+        ]]
+      }
+    }
+  ]
+}

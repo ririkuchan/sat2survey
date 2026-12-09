@@ -53,10 +53,11 @@ export default function Home() {
       maxFlightMinutes: 30,
       inspectionMinutes: 2,
     });
-
+  
   // E1: Active route-planning strategy
   const [routeStrategy, setRouteStrategy] =
     useState<RouteStrategy>("priority");
+
 
   // Load and validate flood GeoJSON
   async function loadFlood(
@@ -150,16 +151,11 @@ export default function Home() {
     setSites(mission.sites);
     setSiteFile("Restored from SQLite");
     setFlightSettings(mission.flightSettings);
-
-    // The current mission schema does not store
-    // the route strategy, so use the default.
-    setRouteStrategy("priority");
-
+    setRouteStrategy(mission.routeStrategy ?? "priority");
     setError("");
   }
 
-  // R2: Calculate priorities using flood exposure
-  // and site importance.
+  // R2: Calculate priorities using flood exposure and importance
   const rankedSites = floodData
     ? rankInspectionSites(floodData, sites)
     : [];
@@ -177,19 +173,17 @@ export default function Home() {
     Number.isFinite(flightSettings.inspectionMinutes) &&
     flightSettings.inspectionMinutes >= 0;
 
+  
   // E1: Calculate both strategies using identical inputs.
   const comparison =
     rankedSites.length > 0 && validFlightSettings
-      ? compareRouteStrategies(
-          rankedSites,
-          flightSettings
-        )
+      ? compareRouteStrategies(rankedSites, flightSettings)
       : null;
 
-  // R3/E1: The map, planner, and CSV export
-  // all use the currently selected route.
+  // R3/E1: Map, planner, and CSV all use the active route.
   const routePlan =
     comparison?.[routeStrategy] ?? null;
+
 
   return (
     <main className="min-h-screen bg-slate-950 text-slate-100">
@@ -249,7 +243,7 @@ export default function Home() {
                 accept=".geojson,.json"
                 onChange={loadFlood}
                 aria-label="Upload flood GeoJSON"
-                className="mt-5 block w-full text-sm text-slate-300 file:mr-3 file:rounded-md file:border-0 file:bg-sky-700 file:px-3 file:py-2 text-white"
+                className="mt-5 block w-full text-sm text-slate-300 file:mr-3 file:rounded-md file:border-0 file:bg-sky-700 file:px-3 file:py-2 file:text-white"
               />
 
               <p className="mt-4 text-sm text-slate-400">
@@ -275,7 +269,7 @@ export default function Home() {
                 accept=".csv"
                 onChange={loadSites}
                 aria-label="Upload inspection sites CSV"
-                className="mt-5 block w-full text-sm text-slate-300 file:mr-3 file:rounded-md file:border-0 file:bg-sky-700 file:px-3 py-2 file:text-white"
+                className="mt-5 block w-full text-sm text-slate-300 file:mr-3 file:py-2 file:px-3 file:rounded-md file:border-0 file:bg-sky-700 file:text-white"
               />
 
               <p className="mt-4 text-sm text-slate-400">
@@ -369,19 +363,15 @@ export default function Home() {
                         <th className="px-2 py-3">
                           Strategy
                         </th>
-
                         <th className="px-2 py-3">
                           Sites
                         </th>
-
                         <th className="px-2 py-3">
                           Priority Total
                         </th>
-
                         <th className="px-2 py-3">
                           Distance
                         </th>
-
                         <th className="px-2 py-3">
                           Time
                         </th>
@@ -571,6 +561,7 @@ export default function Home() {
               flood={floodData}
               sites={sites}
               flightSettings={flightSettings}
+              routeStrategy={routeStrategy}
               onLoad={restoreMission}
             />
 

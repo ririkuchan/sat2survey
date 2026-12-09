@@ -1,0 +1,6 @@
+id,name,latitude,longitude,importance
+CLINIC-A,Clinic A,35.665,139.700,5
+WATER-B,Water Station B,35.681,139.719,4
+COMMUNITY-C,Community Center C,35.658,139.688,3
+SCHOOL-D,School D,35.690,139.735,2
+DEPOT-E,Depot E,35.654,139.745,3
